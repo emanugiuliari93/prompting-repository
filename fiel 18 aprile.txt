@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IA-Lettere Master - Toolkit per Docenti</title>
+    <!-- Tailwind CSS per lo stile -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React e Babel per far girare il codice nel browser -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        
+        /* Animazioni di base */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+    <div id="root" class="flex-grow"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, useRef } = React;
+
+        /**
+         * Componente Icona per Lucide
+         */
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const iconRef = useRef(null);
+
+            useEffect(() => {
+                if (window.lucide && iconRef.current) {
+                    iconRef.current.innerHTML = '';
+                    const iconElement = document.createElement('i');
+                    const lucideName = name.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+                    iconElement.setAttribute('data-lucide', lucideName);
+                    if (className) iconElement.className = className;
+                    
+                    iconRef.current.appendChild(iconElement);
+                    window.lucide.createIcons({
+                        attrs: { strokeWidth: 2, width: size, height: size, class: className },
+                        nameAttr: 'data-lucide',
+                        icons: window.lucide.icons
+                    });
+                }
+            }, [name, size, className]);
+
+            return <span ref={iconRef} className="inline-flex items-center justify-center align-middle"></span>;
+        };
+
+        // --- DATABASE AGGIORNATO DAL MARKDOWN "manuale_prompt_docente.md" ---
+
+        const PROMPT_DATABASE = [
+            // A. Antologia & Letteratura
+            {
+                id: 'ant-1',
+                category: 'A. Antologia & Letteratura',
+                title: 'Analisi Narratologica Completa',
+                description: 'Analizza il testo in 4 fasi strutturate.',
+                generic: "Sei un esperto di narratologia. Analizza il brano [TESTO] con struttura in 4 fasi: (1) comprensione globale, (2) analisi della struttura narrativa, (3) stile e linguaggio, (4) interpretazione e attualizzazione. Usa un linguaggio accessibile a studenti di [CLASSE].",
+                bes: "Semplifica l'analisi evidenziando solo i punti chiave. Fornisci uno schema a punti e una tabella dei personaggi. Usa un lessico ad alta frequenza.",
+                tags: ['Narrativa', 'Analisi']
+            },
+            {
+                id: 'ant-2',
+                category: 'A. Antologia & Letteratura',
+                title: 'Analisi Incipit (es. Primo Levi)',
+                description: 'Identifica punto di vista e collegamenti lessicali.',
+                generic: "Agisci come docente di lettere. Analizza l'incipit de '[TESTO]'. Identifica il punto di vista e scrivi 3 domande di inferenza che colleghino il lessico tecnico alle emozioni.",
+                bes: "Crea una versione facilitata dell'incipit. Sostituisci i termini tecnici con sinonimi comuni. Prevedi domande a risposta multipla.",
+                tags: ['Incipit', 'Linguaggio']
+            },
+            // B. Metodo WRW
+            {
+                id: 'wrw-1',
+                category: 'B. Metodo WRW',
+                title: 'Strategia Mentor Text',
+                description: 'Analizza una tecnica per ispirare la scrittura.',
+                generic: "Agisci come Writing Mentor. Analizza la tecnica [TECNICA] in [TESTO]. Spiega l'effetto ottenuto e proponi un 'Quickwrite' di 10 minuti.",
+                bes: "Fornisci 'sentence starters' (frasi a metà) per il Quickwrite. Dividi il compito in piccoli step numerati.",
+                tags: ['Scrittura', 'WRW']
+            },
+            // C. Storia
+            {
+                id: 'sto-1',
+                category: 'C. Storia',
+                title: 'Analisi Multi-Prospettiva',
+                description: 'Analizza un evento storico da diversi punti di vista.',
+                generic: "Sei uno storico esperto. Analizza l'evento [EVENTO] presentando tre punti di vista diversi: [PROSPETTIVA A, B, C]. Evidenzia i conflitti di interesse.",
+                bes: "Crea una tabella comparativa. Inserisci icone o brevi frasi chiave. Evita subordinate complesse.",
+                tags: ['Analisi', 'Fonti']
+            },
+            // D. Inclusione
+            {
+                id: 'inc-1',
+                category: 'D. Inclusione & BES/L2',
+                title: 'Semplificazione per L2',
+                description: 'Adatta un testo per studenti non madrelingua.',
+                generic: "Prendi il testo [TESTO] e riscrivilo per uno studente L2 livello [A2/B1]. Usa frasi brevi, ordine Soggetto-Verbo-Oggetto, evita idiomi. Fornisci un glossario di 5 termini.",
+                bes: "Usa frasi brevi, ordine Soggetto-Verbo-Oggetto, evita idiomi. Fornisci un glossario di 5 termini complessi.", // In questo caso, il generico è già il BES, lo metto anche qui per il pulsante
+                tags: ['Semplificazione', 'L2']
+            }
+        ];
+
+        const RULES_DB = [
+            { n: 1, title: "Assegna un Ruolo", desc: "Inizia con \"Sei un docente di...\", \"Sei uno storico...\"." },
+            { n: 2, title: "Specifica il Target", desc: "Indica l'età e il tipo di scuola (es. \"Liceo\", \"ITI\")." },
+            { n: 3, title: "Contesto Chiaro", desc: "Non dire solo \"Dante\", di' \"Dante, Canto X dell'Inferno, il tema dell'eresia\"." },
+            { n: 4, title: "Formato dell'Output", desc: "Chiedi tabelle, elenchi puntati o mappe concettuali." },
+            { n: 5, title: "Vincoli di Lunghezza", desc: "Es. \"Massimo 200 parole\" o \"Almeno 5 esempi\"." },
+            { n: 6, title: "Chain of Thought", desc: "Chiedi all'IA di \"ragionare passo dopo passo\"." },
+            { n: 7, title: "Evita l'Ambiguità", desc: "Non usare \"breve\" o \"approfondito\", usa \"10 righe\" o \"3 paragrafi\"." },
+            { n: 8, title: "Esempi", desc: "Se vuoi uno stile preciso, incolla un esempio nel prompt." },
+            { n: 9, title: "Iterazione", desc: "Se la prima risposta non ti soddisfa, chiedi: \"Rendi questo testo più semplice\" o \"Trasforma in tabella\"." },
+            { n: 10, title: "Verifica", desc: "Chiedi sempre all'IA: \"Segnala se ci sono informazioni che non puoi verificare con certezza\"." }
+        ];
+
+        const CHECKLIST = [
+            "Le date e i nomi propri sono corretti?",
+            "Il linguaggio è adatto alla mia classe specifica?",
+            "Le fonti citate esistono realmente? (L'IA a volte \"allucina\" i titoli dei libri).",
+            "L'attività proposta è inclusiva per i miei studenti BES/DSA?"
+        ];
+
+        // --- COMPONENTE PRINCIPALE ---
+
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('catalog');
+            const [searchTerm, setSearchTerm] = useState('');
+            const [selectedCategory, setSelectedCategory] = useState('Tutte');
+            const [copiedId, setCopiedId] = useState(null);
+            
+            // Stato per il Builder Universale (Sezione 1 del MD)
+            const [builderData, setBuilderData] = useState({ 
+                ruolo: 'docente di lettere', 
+                classe: 'terza superiore', 
+                argomento: 'I Promessi Sposi (La monaca di Monza)', 
+                obiettivo: 'spiegare il contesto storico', 
+                formato: 'schema a punti', 
+                inclusione: 'Nessuna' 
+            });
+
+            const categories = ['Tutte', ...new Set(PROMPT_DATABASE.map(p => p.category))];
+
+            const filteredPrompts = PROMPT_DATABASE.filter(p => {
+                const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                                      p.description.toLowerCase().includes(searchTerm.toLowerCase());
+                const matchesCat = selectedCategory === 'Tutte' || p.category === selectedCategory;
+                return matchesSearch && matchesCat;
+            });
+
+            const copyText = (text, id) => {
+                const textArea = document.createElement("textarea");
+                textArea.value = text;
+                document.body.appendChild(textArea);
+                textArea.select();
+                try {
+                    document.execCommand('copy');
+                    setCopiedId(id);
+                    setTimeout(() => setCopiedId(null), 2000);
+                } catch (err) {
+                    console.error('Errore copia', err);
+                }
+                document.body.removeChild(textArea);
+            };
+
+            // Implementazione esatta della "FORMULA" della Sezione 1
+            const builderPrompt = useMemo(() => {
+                let p = `Agisci come ${builderData.ruolo}. La mia classe è una ${builderData.classe}. L'argomento della lezione è ${builderData.argomento}. Il mio obiettivo didattico è ${builderData.obiettivo}. Produci l'output in formato ${builderData.formato}.`;
+                
+                if (builderData.inclusione !== 'Nessuna' && builderData.inclusione.trim() !== '') {
+                    p += ` Considera questi vincoli di inclusione: ${builderData.inclusione}.`;
+                }
+                return p;
+            }, [builderData]);
+
+            return (
+                <div className="max-w-5xl mx-auto px-4 py-8 flex flex-col min-h-screen">
+                    {/* --- HEADER --- */}
+                    <div className="mb-10 text-center animate-fade-in">
+                        <div className="inline-flex items-center justify-center p-3 bg-blue-100 rounded-2xl mb-4">
+                            <Icon name="BookOpen" size={40} className="text-blue-600" />
+                        </div>
+                        <h1 className="text-4xl font-extrabold text-slate-800 tracking-tight">IA-Lettere Master</h1>
+                        <p className="text-slate-500 mt-3 text-lg max-w-2xl mx-auto">Toolkit per Docenti di Area Umanistica. Ottimizzato per la didattica dell'italiano, della storia e per l'inclusione.</p>
+                    </div>
+
+                    {/* --- NAVIGATION --- */}
+                    <div className="flex flex-wrap gap-2 mb-8 bg-white p-2 rounded-xl border border-slate-200 shadow-sm sticky top-4 z-10 animate-fade-in" style={{animationDelay: '0.1s'}}>
+                        {[
+                            { id: 'builder', icon: 'Wand2', label: '1. Prompt Builder' },
+                            { id: 'catalog', icon: 'Library', label: '2. Catalogo' },
+                            { id: 'rules', icon: 'ListOrdered', label: '3. Le 10 Regole' },
+                            { id: 'check', icon: 'CheckSquare', label: '4. Checklist' }
+                        ].map(tab => (
+                            <button 
+                                key={tab.id}
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`flex-1 min-w-[140px] py-3 px-4 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 ${activeTab === tab.id ? 'bg-blue-600 text-white shadow-md' : 'text-slate-600 hover:bg-slate-50'}`}
+                            >
+                                <Icon name={tab.icon} size={16} />
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* --- CONTENT AREA --- */}
+                    <div className="flex-grow">
+                        
+                        {/* TAB 1: BUILDER */}
+                        {activeTab === 'builder' && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 animate-fade-in">
+                                <div className="bg-white p-6 md:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+                                    <h2 className="text-2xl font-bold flex items-center gap-3 text-slate-800 mb-6">
+                                        <div className="bg-blue-100 p-2 rounded-lg"><Icon name="Wand2" className="text-blue-600" size={24} /></div>
+                                        Il "Prompt Builder" Universale
+                                    </h2>
+                                    
+                                    <div className="space-y-4">
+                                        <div>
+                                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Ruolo ([RUOLO])</label>
+                                            <input type="text" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" value={builderData.ruolo} onChange={e => setBuilderData({...builderData, ruolo: e.target.value})} />
+                                        </div>
+                                        
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Classe ([CLASSE])</label>
+                                                <input type="text" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" value={builderData.classe} onChange={e => setBuilderData({...builderData, classe: e.target.value})} />
+                                            </div>
+                                            <div>
+                                                <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Formato ([FORMATO])</label>
+                                                <input type="text" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" value={builderData.formato} onChange={e => setBuilderData({...builderData, formato: e.target.value})} />
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Argomento ([ARGOMENTO])</label>
+                                            <input type="text" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" value={builderData.argomento} onChange={e => setBuilderData({...builderData, argomento: e.target.value})} />
+                                        </div>
+                                        
+                                        <div>
+                                            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1 block">Obiettivo ([OBIETTIVO])</label>
+                                            <input type="text" className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500" value={builderData.obiettivo} onChange={e => setBuilderData({...builderData, obiettivo: e.target.value})} />
+                                        </div>
+
+                                        <div>
+                                            <label className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-1 block">Inclusione ([BES/DSA/L2])</label>
+                                            <input type="text" className="w-full p-3 bg-amber-50 border border-amber-200 rounded-xl outline-none focus:ring-2 focus:ring-amber-500 text-amber-900" placeholder="Es: usa frasi brevi, crea mappa..." value={builderData.inclusione} onChange={e => setBuilderData({...builderData, inclusione: e.target.value})} />
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div className="bg-slate-900 p-6 md:p-8 rounded-2xl shadow-xl flex flex-col relative overflow-hidden">
+                                    {/* Sfondo decorativo */}
+                                    <div className="absolute -top-10 -right-10 opacity-10">
+                                        <Icon name="Sparkles" size={120} />
+                                    </div>
+                                    
+                                    <div className="flex justify-between items-center mb-6 relative z-10">
+                                        <h3 className="text-white text-xl font-bold flex items-center gap-2">
+                                            <Icon name="Terminal" className="text-blue-400" />
+                                            Risultato
+                                        </h3>
+                                    </div>
+                                    
+                                    <div className="bg-black/40 p-5 rounded-xl font-mono text-sm md:text-base flex-grow mb-6 border border-slate-700 text-blue-50 leading-relaxed shadow-inner relative z-10">
+                                        {builderPrompt}
+                                    </div>
+                                    
+                                    <button 
+                                        onClick={() => copyText(builderPrompt, 'bld')} 
+                                        className={`w-full py-4 rounded-xl font-bold transition-all shadow-lg flex items-center justify-center gap-3 relative z-10 ${copiedId === 'bld' ? 'bg-green-500 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}`}
+                                    >
+                                        <Icon name={copiedId === 'bld' ? "Check" : "Copy"} />
+                                        {copiedId === 'bld' ? 'Prompt Copiato!' : 'Copia Prompt Generato'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB 2: CATALOGO */}
+                        {activeTab === 'catalog' && (
+                            <div className="space-y-6 animate-fade-in">
+                                <div className="flex flex-col md:flex-row gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                                    <div className="relative flex-grow">
+                                        <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400">
+                                            <Icon name="Search" size={18} />
+                                        </div>
+                                        <input 
+                                            type="text" 
+                                            placeholder="Cerca per parola chiave..." 
+                                            className="w-full pl-11 p-3 rounded-xl border border-slate-200 outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50"
+                                            value={searchTerm}
+                                            onChange={e => setSearchTerm(e.target.value)}
+                                        />
+                                    </div>
+                                    <select 
+                                        className="p-3 rounded-xl border border-slate-200 bg-slate-50 outline-none cursor-pointer font-medium text-slate-700 min-w-[200px]"
+                                        value={selectedCategory}
+                                        onChange={e => setSelectedCategory(e.target.value)}
+                                    >
+                                        {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                                    </select>
+                                </div>
+                                
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                    {filteredPrompts.map(p => (
+                                        <div key={p.id} className="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden hover:shadow-md transition-shadow">
+                                            <div className="p-6 flex-grow">
+                                                <div className="flex justify-between items-start mb-3">
+                                                    <span className="text-xs font-bold px-3 py-1 bg-blue-50 text-blue-700 rounded-full tracking-wide">
+                                                        {p.category}
+                                                    </span>
+                                                </div>
+                                                <h3 className="font-bold text-xl text-slate-800 mb-2">{p.title}</h3>
+                                                
+                                                <div className="space-y-4 mt-6">
+                                                    <div>
+                                                        <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2 flex items-center gap-1"><Icon name="FileText" size={14}/> Prompt Standard</h4>
+                                                        <div className="text-sm p-4 bg-slate-50 rounded-xl border border-slate-100 text-slate-700 leading-relaxed relative group">
+                                                            {p.generic}
+                                                            <button onClick={() => copyText(p.generic, `gen-${p.id}`)} className="absolute top-2 right-2 p-2 bg-white rounded-lg shadow-sm border border-slate-200 text-slate-500 opacity-0 group-hover:opacity-100 transition-opacity hover:text-blue-600">
+                                                                <Icon name={copiedId === `gen-${p.id}` ? "Check" : "Copy"} size={16} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <div>
+                                                        <h4 className="text-xs font-bold text-amber-600 uppercase tracking-wider mb-2 flex items-center gap-1"><Icon name="Users" size={14}/> Versione Inclusiva</h4>
+                                                        <div className="text-sm p-4 bg-amber-50 rounded-xl border border-amber-100 text-amber-900 leading-relaxed relative group">
+                                                            {p.bes}
+                                                            <button onClick={() => copyText(`${p.generic} Considera questi vincoli: ${p.bes}`, `bes-${p.id}`)} className="absolute top-2 right-2 p-2 bg-white rounded-lg shadow-sm border border-amber-200 text-amber-600 opacity-0 group-hover:opacity-100 transition-opacity hover:text-amber-700" title="Copia prompt unito (Standard + Inclusione)">
+                                                                <Icon name={copiedId === `bes-${p.id}` ? "Check" : "Copy"} size={16} />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {filteredPrompts.length === 0 && (
+                                        <div className="col-span-full py-12 text-center text-slate-500 bg-white rounded-2xl border border-slate-200 border-dashed">
+                                            <Icon name="SearchX" size={48} className="mx-auto mb-4 text-slate-300" />
+                                            <p className="text-lg">Nessun prompt trovato con questi filtri.</p>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB 3: REGOLE */}
+                        {activeTab === 'rules' && (
+                            <div className="max-w-3xl mx-auto animate-fade-in">
+                                <div className="bg-gradient-to-br from-blue-600 to-indigo-700 rounded-2xl p-8 text-white mb-8 shadow-lg">
+                                    <h2 className="text-2xl font-bold mb-2 flex items-center gap-3">
+                                        <Icon name="Lightbulb" size={28} /> Le 10 Regole d'Oro
+                                    </h2>
+                                    <p className="text-blue-100">Segui queste indicazioni per migliorare drasticamente la qualità delle risposte che ottieni dall'IA.</p>
+                                </div>
+                                
+                                <div className="space-y-4">
+                                    {RULES_DB.map(r => (
+                                        <div key={r.n} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex gap-5 hover:border-blue-300 transition-colors">
+                                            <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center font-black text-xl shrink-0 border border-blue-100">
+                                                {r.n}
+                                            </div>
+                                            <div className="flex flex-col justify-center">
+                                                <h4 className="font-bold text-slate-800 text-lg mb-1">{r.title}</h4>
+                                                <p className="text-slate-600">{r.desc}</p>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB 4: CHECKLIST */}
+                        {activeTab === 'check' && (
+                            <div className="max-w-2xl mx-auto animate-fade-in">
+                                <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-lg relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-32 h-32 bg-green-50 rounded-bl-full -mr-10 -mt-10 z-0"></div>
+                                    <div className="relative z-10">
+                                        <h2 className="text-2xl font-bold mb-6 flex items-center gap-3 text-slate-800">
+                                            <Icon name="CheckCircle2" size={28} className="text-green-500" /> 
+                                            Checklist di Verifica
+                                        </h2>
+                                        <p className="text-slate-600 mb-8 italic border-l-4 border-slate-300 pl-4">
+                                            Prima di usare il materiale generato dall'IA in classe, verifica sempre i seguenti punti:
+                                        </p>
+                                        
+                                        <div className="space-y-4">
+                                            {CHECKLIST.map((item, i) => (
+                                                <label key={i} className="flex items-start gap-4 p-4 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200 cursor-pointer transition-colors group">
+                                                    <div className="mt-0.5">
+                                                        <input type="checkbox" className="w-5 h-5 rounded border-slate-300 text-green-600 focus:ring-green-500 cursor-pointer" />
+                                                    </div>
+                                                    <span className="text-slate-700 font-medium group-hover:text-slate-900 leading-snug">{item}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* --- FOOTER --- */}
+                    <footer className="mt-12 text-center py-6 border-t border-slate-200 text-slate-400 text-sm">
+                        <p>Documento generato per il supporto alla didattica digitale - 2025</p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
